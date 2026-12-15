@@ -2378,6 +2378,38 @@ function openDeliveryPreview(r){
     `${r.belgeNo}-${slug(r.marka)}.pdf`);
 }
 
+/* Mobil uyumlu PDF indirme: Blob + paylaşım menüsü (iOS/Android), olmazsa blob bağlantısı */
+function dataUriToBlob(uri){
+  const b64 = uri.split(',')[1];
+  const bin = atob(b64);
+  const arr = new Uint8Array(bin.length);
+  for (let i=0;i<bin.length;i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], {type:'application/pdf'});
+}
+function wirePdfDownload(dataUri, filename){
+  const link = document.getElementById('pdfDownloadLink');
+  if (!link) return;
+  let blob, url;
+  try{ blob = dataUriToBlob(dataUri); url = URL.createObjectURL(blob); }catch(e){ return; }
+  link.href = url;
+  link.setAttribute('download', filename);
+  link.onclick = async (ev)=>{
+    const file = new File([blob], filename, {type:'application/pdf'});
+    const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+    if (mobile && navigator.canShare && navigator.canShare({files:[file]})){
+      ev.preventDefault();
+      try{ await navigator.share({files:[file], title:filename}); }
+      catch(e){ if (e && e.name === 'AbortError') return; window.open(url, '_blank'); }
+      return;
+    }
+    if (/iPhone|iPad|iPod/i.test(navigator.userAgent)){
+      ev.preventDefault();
+      window.open(url, '_blank') || (window.location.href = url);
+    }
+    /* masaüstü: tarayıcının normal download davranışı */
+  };
+}
+
 function openPdfDownloadModal(r){
   const bg = document.getElementById('modalBg');
   const modalBody = document.getElementById('modalBody');
@@ -2397,7 +2429,7 @@ function openPdfDownloadModal(r){
   modalBody.innerHTML = `
     <h3>${escapeHtml(r.musteri)} — Servis Formu</h3>
     <p style="margin-top:-6px;">${formatDate(r.girisTarihi)} · giriş ${r.girisSaati} – çıkış ${r.cikisSaati || '—'}</p>
-    <p>PDF hazır. Aşağıdaki bağlantıya tıklayarak cihazınıza indirebilirsiniz.</p>
+    <p>PDF hazır. “PDF indir”e dokunun; telefonda açılan menüden “Dosyalara Kaydet” veya paylaş seçeneğini kullanabilirsiniz.</p>
     <div class="modal-actions">
       <button class="ghost" id="pdfClose">Kapat</button>
       <a class="primary" id="pdfDownloadLink" href="${dataUri}" download="${filename}">PDF indir</a>
@@ -2405,6 +2437,7 @@ function openPdfDownloadModal(r){
   `;
   bg.classList.add('active');
 
+  wirePdfDownload(dataUri, filename);
   document.getElementById('pdfClose').onclick = ()=>{
     bg.classList.remove('active');
     modalBody.className = 'modal';
@@ -2847,13 +2880,14 @@ function openDeliveryPdfModal(r){
   modalBody.innerHTML = `
     <h3>${escapeHtml(r.marka)} — Teslimat Formu</h3>
     <p style="margin-top:-6px;">${formatDate(r.tarih)} · ${r.saat} · ${escapeHtml(r.belgeNo)}</p>
-    <p>PDF hazır. Aşağıdaki bağlantıya tıklayarak cihazınıza indirebilirsiniz.</p>
+    <p>PDF hazır. “PDF indir”e dokunun; telefonda açılan menüden “Dosyalara Kaydet” veya paylaş seçeneğini kullanabilirsiniz.</p>
     <div class="modal-actions">
       <button class="ghost" id="pdfClose">Kapat</button>
       <a class="primary" id="pdfDownloadLink" href="${dataUri}" download="${filename}">PDF indir</a>
     </div>
   `;
   bg.classList.add('active');
+  wirePdfDownload(dataUri, filename);
   document.getElementById('pdfClose').onclick = ()=>{
     bg.classList.remove('active');
     modalBody.className = 'modal';
